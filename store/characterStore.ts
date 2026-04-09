@@ -218,6 +218,10 @@ export interface CharacterStore {
   toggleSkillProficiency: (skill: SkillKey) => void;
   toggleExpertise: (skill: SkillKey) => void;
 
+  // Level Up action
+  /** Level the character up by 1, rolling a hit die for HP gain */
+  levelUp: () => void;
+
   // HP actions
   dealDamage: (amount: number) => void;
   heal: (amount: number) => void;
@@ -389,6 +393,37 @@ export const useCharacterStore = create<CharacterStore>()(
 
       setXP: (xp) => {
         set((state) => { if (state.character) state.character.xp = Math.max(0, xp); });
+      },
+
+      // ── Level Up ──────────────────────────────────────────────────────────
+      levelUp: () => {
+        set((state) => {
+          if (!state.character) return;
+          const current = state.character.level;
+          if (current >= 20) return;
+
+          const newLevel = current + 1;
+          state.character.level = newLevel;
+
+          // Roll a hit die for HP gain: 1dHitDie + CON mod, minimum 1
+          const classDef = CLASSES[state.character.class];
+          const conMod = getAbilityModifier(state.character.abilityScores.con);
+          const roll = Math.floor(Math.random() * classDef.hitDie) + 1;
+          const hpGain = Math.max(1, roll + conMod);
+          state.character.maxHP += hpGain;
+          state.character.currentHP += hpGain;
+
+          // Add a new hit die to the pool
+          state.character.hitDice.push({ id: `hd-${current}`, expended: false });
+
+          // Clamp spell slots to new level
+          state.character.spellSlotsExpended = clampSpellSlotsExpended(
+            state.character.spellSlotsExpended,
+            state.character.class,
+            newLevel,
+            state.character.subclass
+          );
+        });
       },
 
       setAlignment: (alignment) => {

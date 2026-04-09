@@ -24,6 +24,7 @@ export default function CharacterHeader() {
   const setXP = useCharacterStore((s) => s.setXP);
   const setAlignment = useCharacterStore((s) => s.setAlignment);
   const resetCharacter = useCharacterStore((s) => s.resetCharacter);
+  const levelUp = useCharacterStore((s) => s.levelUp);
 
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState('');
@@ -225,13 +226,21 @@ export default function CharacterHeader() {
             Experience Points
           </span>
           <div className="flex items-center gap-2">
-            {canLevelUp && (
-              <span
-                className="text-xs font-bold px-2 py-0.5 rounded animate-level-up"
-                style={{ backgroundColor: '#C9A84C22', color: '#C9A84C', border: '1px solid #C9A84C' }}
+            {canLevelUp && character.level < 20 && (
+              <button
+                type="button"
+                onClick={levelUp}
+                className="text-xs font-bold px-2 py-0.5 rounded animate-level-up transition-all"
+                style={{
+                  backgroundColor: '#C9A84C22',
+                  color: '#C9A84C',
+                  border: '1px solid #C9A84C',
+                  cursor: 'pointer',
+                }}
+                title="Click to level up (rolls hit die for HP gain)"
               >
                 ✨ Level Up!
-              </span>
+              </button>
             )}
             {editingXP ? (
               <input
