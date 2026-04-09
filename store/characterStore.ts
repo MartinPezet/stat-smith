@@ -19,6 +19,7 @@ import type {
   RollLogEntry,
   ActiveSpellEntry,
 } from '@/lib/types';
+
 import { CLASSES } from '@/lib/data/classes';
 import { BACKGROUNDS } from '@/lib/data/backgrounds';
 import { SKILLS } from '@/lib/data/skills';
@@ -112,8 +113,9 @@ function buildCharacterFromWizard(params: {
   alignment: Alignment;
   abilityScores: AbilityScores;
   avatar: string;
+  classSkillSelections: SkillKey[];
 }): Character {
-  const { name, race, classKey, background, alignment, abilityScores, avatar } = params;
+  const { name, race, classKey, background, alignment, abilityScores, avatar, classSkillSelections } = params;
   const classDef = CLASSES[classKey];
   const backgroundDef = BACKGROUNDS.find((b) => b.key === background);
   const level = 1;
@@ -124,8 +126,15 @@ function buildCharacterFromWizard(params: {
   }
 
   const skillProficiencies = createDefaultSkillProficiencies();
+  // Apply background skill proficiencies
   if (backgroundDef) {
     for (const skillKey of backgroundDef.skillProficiencies) {
+      skillProficiencies[skillKey].proficient = true;
+    }
+  }
+  // Apply class skill selections (only valid options for this class)
+  for (const skillKey of classSkillSelections) {
+    if (classDef.skillChoices.options.includes(skillKey)) {
       skillProficiencies[skillKey].proficient = true;
     }
   }
@@ -184,6 +193,7 @@ export interface CharacterStore {
     alignment: Alignment;
     abilityScores: AbilityScores;
     avatar: string;
+    classSkillSelections: SkillKey[];
   }) => void;
   resetCharacter: () => void;
 

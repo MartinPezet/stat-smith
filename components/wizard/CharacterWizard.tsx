@@ -2,13 +2,15 @@
 
 import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import type { ClassKey, Alignment, AbilityKey, AbilityScoreMethod, AbilityScores } from '@/lib/types';
+import type { ClassKey, Alignment, AbilityKey, AbilityScoreMethod, AbilityScores, SkillKey } from '@/lib/types';
 import { useCharacterStore } from '@/store/characterStore';
+import { CLASSES } from '@/lib/data/classes';
 import { STANDARD_ARRAY, POINT_BUY_COSTS, POINT_BUY_MAX } from '@/lib/calculations';
 import NameStep from './steps/NameStep';
 import RaceStep from './steps/RaceStep';
 import ClassStep from './steps/ClassStep';
 import BackgroundStep from './steps/BackgroundStep';
+import SkillsStep from './steps/SkillsStep';
 import AbilityScoreStep from './steps/AbilityScoreStep';
 
 const ABILITY_KEYS: AbilityKey[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -18,6 +20,7 @@ const STEP_TITLES = [
   'Choose Race',
   'Choose Class',
   'Choose Background',
+  'Class Skills',
   'Ability Scores',
 ];
 
@@ -40,6 +43,7 @@ function validateStep(
     race: string;
     classKey: ClassKey | '';
     background: string;
+    classSkillSelections: SkillKey[];
     method: AbilityScoreMethod;
     abilityScores: AbilityScores;
     standardArrayAssignments: Record<AbilityKey, number | null>;
@@ -56,15 +60,18 @@ function validateStep(
     case 3:
       return state.background !== '';
     case 4: {
+      if (!state.classKey) return false;
+      const classDef = CLASSES[state.classKey];
+      return state.classSkillSelections.length === classDef.skillChoices.count;
+    }
+    case 5: {
       if (state.method === 'standard') {
         const vals = Object.values(state.standardArrayAssignments).filter((v) => v !== null) as number[];
         if (vals.length !== 6) return false;
-        // Check all canonical values placed
         const sorted = [...vals].sort((a, b) => a - b);
         const canon = [...STANDARD_ARRAY].sort((a, b) => a - b);
         return JSON.stringify(sorted) === JSON.stringify(canon);
       } else if (state.method === 'pointbuy') {
-        // All scores 8-15 and total cost <= 27
         for (const key of ABILITY_KEYS) {
           const s = state.pointBuyScores[key];
           if (s < 8 || s > 15) return false;
@@ -72,7 +79,6 @@ function validateStep(
         const cost = ABILITY_KEYS.reduce((sum, k) => sum + (POINT_BUY_COSTS[state.pointBuyScores[k]] ?? 0), 0);
         return cost <= POINT_BUY_MAX;
       } else {
-        // Manual: all in 1-30
         for (const key of ABILITY_KEYS) {
           const s = state.abilityScores[key];
           if (!Number.isInteger(s) || s < 1 || s > 30) return false;
@@ -95,17 +101,28 @@ export default function CharacterWizard() {
   const [race, setRace] = useState('');
   const [classKey, setClassKey] = useState<ClassKey | ''>('');
   const [background, setBackground] = useState('');
+  const [classSkillSelections, setClassSkillSelections] = useState<SkillKey[]>([]);
   const [method, setMethod] = useState<AbilityScoreMethod>('standard');
   const [abilityScores, setAbilityScores] = useState<AbilityScores>(defaultAbilityScores());
   const [standardArrayAssignments, setStandardArrayAssignments] = useState(defaultStandardArrayAssignments());
   const [pointBuyScores, setPointBuyScores] = useState<AbilityScores>(defaultPointBuyScores());
 
-  const wizardState = { name, race, classKey, background, method, abilityScores, standardArrayAssignments, pointBuyScores };
+  const wizardState = {
+    name, race, classKey, background, classSkillSelections,
+    method, abilityScores, standardArrayAssignments, pointBuyScores,
+  };
   const canAdvance = validateStep(step, wizardState);
+  const totalSteps = STEP_TITLES.length;
+
+  // When class changes, reset skill selections
+  const handleClassSelect = (cls: ClassKey) => {
+    setClassKey(cls);
+    setClassSkillSelections([]);
+  };
 
   const handleNext = () => {
     if (!canAdvance) return;
-    if (step < 4) {
+    if (step < totalSteps - 1) {
       setStep(step + 1);
     } else {
       handleFinish();
@@ -115,7 +132,6 @@ export default function CharacterWizard() {
   const handleFinish = () => {
     if (!canAdvance) return;
 
-    // Resolve final ability scores based on method
     let finalScores: AbilityScores;
     if (method === 'standard') {
       finalScores = { ...defaultAbilityScores() };
@@ -137,13 +153,26 @@ export default function CharacterWizard() {
       alignment,
       abilityScores: finalScores,
       avatar,
+      classSkillSelections,
     });
   };
+
+  const handleToggleClassSkill = useCallback((skill: SkillKey) => {
+    if (!classKey) return;
+    const classDef = CLASSES[classKey];
+    const count = classDef.skillChoices.count;
+    setClassSkillSelections((prev) => {
+      if (prev.includes(skill)) {
+        return prev.filter((s) => s !== skill);
+      }
+      if (prev.length >= count) return prev;
+      return [...prev, skill];
+    });
+  }, [classKey]);
 
   const handleStandardArrayAssign = useCallback((ability: AbilityKey, value: number | null) => {
     setStandardArrayAssignments((prev) => {
       const next = { ...prev };
-      // If this value is assigned to another ability, unassign it
       if (value !== null) {
         for (const k of ABILITY_KEYS) {
           if (k !== ability && next[k] === value) {
@@ -192,20 +221,21 @@ export default function CharacterWizard() {
                 <div
                   className="flex items-center justify-center text-xs font-bold rounded-full transition-all"
                   style={{
-                    width: '28px',
-                    height: '28px',
+                    width: '26px',
+                    height: '26px',
                     backgroundColor: i < step ? '#C9A84C' : i === step ? 'transparent' : 'transparent',
                     border: `2px solid ${i <= step ? '#C9A84C' : '#3A3528'}`,
                     color: i < step ? '#0F0E0C' : i === step ? '#C9A84C' : '#3A3528',
                     cursor: i < step ? 'pointer' : 'default',
                   }}
                   onClick={() => { if (i < step) setStep(i); }}
+                  title={title}
                 >
                   {i < step ? '✓' : i + 1}
                 </div>
                 {i < STEP_TITLES.length - 1 && (
                   <div
-                    className="h-px w-6"
+                    className="h-px w-4"
                     style={{ backgroundColor: i < step ? '#C9A84C' : '#3A3528' }}
                   />
                 )}
@@ -245,12 +275,20 @@ export default function CharacterWizard() {
                 <RaceStep selectedRace={race} onSelect={setRace} />
               )}
               {step === 2 && (
-                <ClassStep selectedClass={classKey} onSelect={setClassKey} />
+                <ClassStep selectedClass={classKey} onSelect={handleClassSelect} />
               )}
               {step === 3 && (
                 <BackgroundStep selectedBackground={background} onSelect={setBackground} />
               )}
-              {step === 4 && (
+              {step === 4 && classKey && (
+                <SkillsStep
+                  classKey={classKey}
+                  background={background}
+                  selectedSkills={classSkillSelections}
+                  onToggleSkill={handleToggleClassSkill}
+                />
+              )}
+              {step === 5 && (
                 <AbilityScoreStep
                   method={method}
                   abilityScores={abilityScores}
@@ -289,7 +327,7 @@ export default function CharacterWizard() {
           </button>
 
           <span className="text-xs" style={{ color: '#8A8070' }}>
-            Step {step + 1} of {STEP_TITLES.length}
+            Step {step + 1} of {totalSteps}
           </span>
 
           <button
@@ -305,7 +343,7 @@ export default function CharacterWizard() {
               opacity: canAdvance ? 1 : 0.6,
             }}
           >
-            {step === 4 ? 'Create Character →' : 'Next →'}
+            {step === totalSteps - 1 ? 'Create Character →' : 'Next →'}
           </button>
         </div>
       </div>
